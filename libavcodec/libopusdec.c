@@ -45,9 +45,90 @@ struct libopus_context {
 #ifdef OPUS_SET_PHASE_INVERSION_DISABLED_REQUEST
     int apply_phase_inv;
 #endif
+    int osce_complexity;
+    int osce_bwe;
+    /* What libopus_open_decoder() needs to create the decoder again (see libopus_flush()). */
+    int channels, nb_streams, nb_coupled, gain_db;
+    uint8_t mapping[255];
 };
 
 #define OPUS_HEAD_SIZE 19
+
+/* Creates the multistream decoder from the parameters libopus_decode_init stored in the context and applies the gain, the
+ * phase inversion option and the speech-enhancement options. Also used by libopus_flush() when bandwidth extension is on. */
+static av_cold int libopus_open_decoder(AVCodecContext *avc)
+{
+    struct libopus_context *opus = avc->priv_data;
+    int ret;
+
+    opus->dec = opus_multistream_decoder_create(avc->sample_rate, opus->channels,
+                                                opus->nb_streams, opus->nb_coupled,
+                                                opus->mapping, &ret);
+    if (!opus->dec) {
+        av_log(avc, AV_LOG_ERROR, "Unable to create decoder: %s\n",
+               opus_strerror(ret));
+        return ff_opus_error_to_averror(ret);
+    }
+
+#ifdef OPUS_SET_GAIN
+    ret = opus_multistream_decoder_ctl(opus->dec, OPUS_SET_GAIN(opus->gain_db));
+    if (ret != OPUS_OK)
+        av_log(avc, AV_LOG_WARNING, "Failed to set gain: %s\n",
+               opus_strerror(ret));
+#else
+    {
+        double gain_lin = ff_exp10(opus->gain_db / (20.0 * 256));
+        if (avc->sample_fmt == AV_SAMPLE_FMT_FLT)
+            opus->gain.d = gain_lin;
+        else
+            opus->gain.i = FFMIN(gain_lin * 65536, INT_MAX);
+    }
+#endif
+
+#ifdef OPUS_SET_PHASE_INVERSION_DISABLED_REQUEST
+    ret = opus_multistream_decoder_ctl(opus->dec,
+                                       OPUS_SET_PHASE_INVERSION_DISABLED(!opus->apply_phase_inv));
+    if (ret != OPUS_OK)
+        av_log(avc, AV_LOG_WARNING,
+               "Unable to set phase inversion: %s\n",
+               opus_strerror(ret));
+#endif
+
+    /* Speech enhancement (Opus 1.5+ OSCE: LACE at complexity 6, NoLACE at 7). The decoder default is complexity 0, which
+     * keeps the output bit-identical to a build without OSCE; the options are off unless the caller sets them. The
+     * complexity is stored in each stream decoder before the OPUS_DECODER_RESET_START member, so OPUS_RESET_STATE in
+     * libopus_flush() keeps it. */
+    if (opus->osce_complexity > 0) {
+        ret = opus_multistream_decoder_ctl(opus->dec,
+                                           OPUS_SET_COMPLEXITY(opus->osce_complexity));
+        if (ret != OPUS_OK)
+            av_log(avc, AV_LOG_WARNING, "Failed to set decoder complexity: %s\n",
+                   opus_strerror(ret));
+    }
+#ifdef OPUS_SET_OSCE_BWE_REQUEST
+    /* opus_multistream_decoder_ctl() forwards OPUS_SET_COMPLEXITY to every stream but not OPUS_SET_OSCE_BWE, so apply it
+     * to each stream decoder. Only a libopus built with ENABLE_OSCE_BWE accepts it (the request number is defined
+     * either way); the others answer OPUS_UNIMPLEMENTED, which is only worth a warning when the caller asked for it. */
+    if (opus->osce_bwe) {
+        int i;
+        for (i = 0; i < opus->nb_streams; i++) {
+            OpusDecoder *stream_dec = NULL;
+            ret = opus_multistream_decoder_ctl(opus->dec,
+                                               OPUS_MULTISTREAM_GET_DECODER_STATE(i, &stream_dec));
+            if (ret == OPUS_OK && stream_dec)
+                ret = opus_decoder_ctl(stream_dec, OPUS_SET_OSCE_BWE(1));
+            if (ret != OPUS_OK) {
+                av_log(avc, AV_LOG_WARNING,
+                       "Failed to enable bandwidth extension on stream %d: %s\n",
+                       i, opus_strerror(ret));
+                break;
+            }
+        }
+    }
+#endif
+
+    return 0;
+}
 
 static av_cold int libopus_decode_init(AVCodecContext *avc)
 {
@@ -105,38 +186,15 @@ static av_cold int libopus_decode_init(AVCodecContext *avc)
         mapping = mapping_arr;
     }
 
-    opus->dec = opus_multistream_decoder_create(avc->sample_rate, channels,
-                                                nb_streams, nb_coupled,
-                                                mapping, &ret);
-    if (!opus->dec) {
-        av_log(avc, AV_LOG_ERROR, "Unable to create decoder: %s\n",
-               opus_strerror(ret));
-        return ff_opus_error_to_averror(ret);
-    }
+    opus->channels   = channels;
+    opus->nb_streams = nb_streams;
+    opus->nb_coupled = nb_coupled;
+    opus->gain_db    = gain_db;
+    memcpy(opus->mapping, mapping, channels);
 
-#ifdef OPUS_SET_GAIN
-    ret = opus_multistream_decoder_ctl(opus->dec, OPUS_SET_GAIN(gain_db));
-    if (ret != OPUS_OK)
-        av_log(avc, AV_LOG_WARNING, "Failed to set gain: %s\n",
-               opus_strerror(ret));
-#else
-    {
-        double gain_lin = ff_exp10(gain_db / (20.0 * 256));
-        if (avc->sample_fmt == AV_SAMPLE_FMT_FLT)
-            opus->gain.d = gain_lin;
-        else
-            opus->gain.i = FFMIN(gain_lin * 65536, INT_MAX);
-    }
-#endif
-
-#ifdef OPUS_SET_PHASE_INVERSION_DISABLED_REQUEST
-    ret = opus_multistream_decoder_ctl(opus->dec,
-                                       OPUS_SET_PHASE_INVERSION_DISABLED(!opus->apply_phase_inv));
-    if (ret != OPUS_OK)
-        av_log(avc, AV_LOG_WARNING,
-               "Unable to set phase inversion: %s\n",
-               opus_strerror(ret));
-#endif
+    ret = libopus_open_decoder(avc);
+    if (ret < 0)
+        return ret;
 
     /* Decoder delay (in samples) at 48kHz */
     avc->delay = opus->pre_skip;
@@ -207,7 +265,21 @@ static void libopus_flush(AVCodecContext *avc)
 {
     struct libopus_context *opus = avc->priv_data;
 
-    opus_multistream_decoder_ctl(opus->dec, OPUS_RESET_STATE);
+    if (opus->osce_bwe) {
+        /* libopus keeps the bandwidth-extension history across OPUS_RESET_STATE (the decoder control's previous extended mode
+         * is not cleared, so osce_bwe_reset() never runs for the first frame after a seek and the first frames decode
+         * differently from a fresh decoder). Start from a new decoder instead. */
+        OpusMSDecoder *old = opus->dec;
+        opus->dec = NULL;
+        if (libopus_open_decoder(avc) >= 0) {
+            opus_multistream_decoder_destroy(old);
+        } else {
+            opus->dec = old;
+            opus_multistream_decoder_ctl(opus->dec, OPUS_RESET_STATE);
+        }
+    } else {
+        opus_multistream_decoder_ctl(opus->dec, OPUS_RESET_STATE);
+    }
     /* The stream can have been extracted by a tool that is not Opus-aware.
        Therefore, any packet can become the first of the stream. */
     avc->internal->skip_samples = opus->pre_skip;
@@ -220,6 +292,8 @@ static const AVOption libopusdec_options[] = {
 #ifdef OPUS_SET_PHASE_INVERSION_DISABLED_REQUEST
     { "apply_phase_inv", "Apply intensity stereo phase inversion", OFFSET(apply_phase_inv), AV_OPT_TYPE_BOOL, { .i64 = 1 }, 0, 1, FLAGS },
 #endif
+    { "osce_complexity", "libopus decoder complexity for speech enhancement (6 = LACE, 7 = NoLACE; 0 = leave the libopus default, no enhancement)", OFFSET(osce_complexity), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 10, FLAGS },
+    { "osce_bwe", "libopus OSCE bandwidth extension of SILK-only wideband streams (needs osce_complexity >= 4 and a libopus built with ENABLE_OSCE_BWE)", OFFSET(osce_bwe), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, FLAGS },
     { NULL },
 };
 
