@@ -5,6 +5,11 @@ Nanogram iOS, macOS and Android.
 
 ## Unreleased (branch `osce`, on top of 9.0.2 d84c50b)
 
+- **AAC USAC config: the element count is stored only after every element parsed** (`libavcodec/aac/aacdec_usac.c`).
+  Backport of FFmpeg master 694934cc05 (stack buffer overflow on a malformed UsacConfig, regression since baad75cafa); not in
+  the 9.0.2 release. Telegram-iOS 13.5 carries the same edit in its vendored FFmpeg 8.1.2. A config that fails part-way no
+  longer leaves `usac->nb_elems` covering elements that were never parsed, so `ff_aac_usac_reset_state()` and the decode loop
+  only walk parsed elements. Cherry-picked with `-x`; the 9.0.2 file differs only in the loudness block before the store.
 - **libopus decoder: speech-enhancement options `osce_complexity` and `osce_bwe`** (and a fresh decoder on seek when `osce_bwe` is on) (`libavcodec/libopusdec.c`).
   - `osce_complexity` (int 0..10, default 0): when above 0, `OPUS_SET_COMPLEXITY` is applied to the multistream decoder after
     `opus_multistream_decoder_create`, which forwards it to every stream decoder. With an Opus 1.5+ libopus built with
