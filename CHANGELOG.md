@@ -3,6 +3,14 @@
 Newest first. The changes of this fork (klaipher/FFmpeg, branch `nanogram`) on top of the official FFmpeg releases; how the
 fork differs from upstream right now is in `NANOGRAM-CHANGES.md`. Upstream's own release log is `Changelog`.
 
+## Apple audio and data demuxer checks (afc0bbba8c)
+
+Use the SDK E-AC-3 identifier when the macOS deployment macro is absent. Use unsigned
+bytes for the AAC descriptor and the AudioToolbox packet-count type at the converter
+boundary. Reject a successful conversion that reports more PCM frames than requested
+before copying samples. Compile the raw data header reader only with its demuxer.
+Check both demuxer configurations and empty, partial, full, oversized and failed output.
+
 ## 9.1 series (2026-12-06)
 
 Moved from the official 9.0.2 to the official 9.1 as a new series: the branch was built fresh on the tag n9.1
