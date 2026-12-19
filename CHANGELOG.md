@@ -3,6 +3,13 @@
 Newest first. The changes of this fork (klaipher/FFmpeg, branch `nanogram`) on top of the official FFmpeg releases; how the
 fork differs from upstream right now is in `NANOGRAM-CHANGES.md`. Upstream's own release log is `Changelog`.
 
+## videotoolbox: a failed session restart no longer leaves the decoder dead (57f10b1, 2026-12-19)
+
+`ff_videotoolbox_common_end_frame` no longer clears `reconfig_needed` before the session restart succeeds, so a failed restart
+(app in the background, session limit, memory pressure) is retried on the next frame and not stuck on `AVERROR_INVALIDDATA`
+for the life of the context. After 3 failed restarts (`VTContext.reconfig_failures`) it returns `AVERROR(ENOSYS)`, so the
+caller can leave hardware. Applies to H.264, HEVC, VP9 and AV1. Detail in `NANOGRAM-CHANGES.md`.
+
 ## Apple audio and data demuxer checks (afc0bbba8c)
 
 Use the SDK E-AC-3 identifier when the macOS deployment macro is absent. Use unsigned
