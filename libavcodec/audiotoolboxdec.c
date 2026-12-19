@@ -36,7 +36,7 @@
 #include "libavutil/opt.h"
 #include "libavutil/log.h"
 
-#if __MAC_OS_X_VERSION_MIN_REQUIRED < 101100
+#if defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && __MAC_OS_X_VERSION_MIN_REQUIRED < 101100
 #define kAudioFormatEnhancedAC3 'ec-3'
 #endif
 
@@ -235,7 +235,7 @@ static uint8_t* ffat_get_magic_cookie(AVCodecContext *avctx, UInt32 *cookie_size
 {
     ATDecodeContext *at = avctx->priv_data;
     if (avctx->codec_id == AV_CODEC_ID_AAC) {
-        char *extradata;
+        uint8_t *extradata;
         PutByteContext pb;
         *cookie_size = 5 + 3 + 5+13 + 5+at->extradata_size;
         if (!(extradata = av_malloc(*cookie_size)))
@@ -491,6 +491,7 @@ static int ffat_decode(AVCodecContext *avctx, AVFrame *frame,
 {
     ATDecodeContext *at = avctx->priv_data;
     int pkt_size = avpkt->size;
+    UInt32 sample_count;
     OSStatus ret;
     AudioBufferList out_buffers;
 
@@ -540,15 +541,19 @@ static int ffat_decode(AVCodecContext *avctx, AVFrame *frame,
 
     frame->sample_rate = avctx->sample_rate;
 
-    frame->nb_samples = avctx->frame_size;
+    sample_count = avctx->frame_size;
+    frame->nb_samples = 0;
 
     frame->flags |= AV_FRAME_FLAG_KEY;
 
     out_buffers.mBuffers[0].mData = at->decoded_data;
 
     ret = AudioConverterFillComplexBuffer(at->converter, ffat_decode_callback, avctx,
-                                          &frame->nb_samples, &out_buffers, NULL);
-    if ((!ret || ret == 1) && frame->nb_samples) {
+                                          &sample_count, &out_buffers, NULL);
+    if ((!ret || ret == 1) && sample_count) {
+        if (sample_count > (UInt32)avctx->frame_size)
+            return AVERROR_INVALIDDATA;
+        frame->nb_samples = sample_count;
         if ((ret = ff_get_buffer(avctx, frame, 0)) < 0)
             return ret;
         ffat_copy_samples(avctx, frame);

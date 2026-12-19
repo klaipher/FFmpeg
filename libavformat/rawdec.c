@@ -103,17 +103,6 @@ int ff_raw_subtitle_read_header(AVFormatContext *s)
     return 0;
 }
 
-static int raw_data_read_header(AVFormatContext *s)
-{
-    AVStream *st = avformat_new_stream(s, NULL);
-    if (!st)
-        return AVERROR(ENOMEM);
-    st->codecpar->codec_type = AVMEDIA_TYPE_DATA;
-    st->codecpar->codec_id = ffifmt(s->iformat)->raw_codec_id;
-    st->start_time = 0;
-    return 0;
-}
-
 /* Note: Do not forget to add new entries to the Makefile as well. */
 
 #define OFFSET(x) offsetof(FFRawVideoDemuxerContext, x)
@@ -146,6 +135,17 @@ const AVClass ff_raw_demuxer_class = {
 };
 
 #if CONFIG_DATA_DEMUXER
+static int raw_data_read_header(AVFormatContext *s)
+{
+    AVStream *st = avformat_new_stream(s, NULL);
+    if (!st)
+        return AVERROR(ENOMEM);
+    st->codecpar->codec_type = AVMEDIA_TYPE_DATA;
+    st->codecpar->codec_id = ffifmt(s->iformat)->raw_codec_id;
+    st->start_time = 0;
+    return 0;
+}
+
 const FFInputFormat ff_data_demuxer = {
     .p.name         = "data",
     .p.long_name    = NULL_IF_CONFIG_SMALL("raw data"),
