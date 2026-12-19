@@ -81,3 +81,13 @@ a force push, but its tree contributes nothing. The tree of `nanogram` is exactl
   length; `osce_bwe=1` changes only the SILK-only stream; the stock libopus logs the BWE warning and decodes normally.
 - Also checked through `avcodec_flush_buffers` (a libavcodec test program on a static host build): decoding a stream, flushing and
   decoding it again gives identical output for complexity 0 and 7, BWE on and off, on the hybrid and the SILK-only fixtures.
+
+## videotoolbox: a failed session restart no longer leaves the decoder dead
+
+- `ff_videotoolbox_common_end_frame` cleared `reconfig_needed` before `videotoolbox_start`. If the restart failed (app in the
+  background, session limit, memory pressure), the flag stayed false and the session NULL: every later frame returned
+  `AVERROR_INVALIDDATA` for the life of the context. The flag is now cleared only after a successful start; a failed start
+  returns `AVERROR_EXTERNAL` and the next frame retries.
+- `VTContext.reconfig_failures` counts failed restarts since the last good one. At 3 the function returns `AVERROR(ENOSYS)`
+  without restarting, so a caller can tell a dead hardware path from a transient error and switch to software.
+- Applies to H.264, HEVC, VP9 and AV1 (all use `ff_videotoolbox_common_end_frame`). Not host-testable (needs a VideoToolbox session).

@@ -1112,13 +1112,24 @@ int ff_videotoolbox_common_end_frame(AVCodecContext *avctx, AVFrame *frame)
     AVVideotoolboxContext *videotoolbox = videotoolbox_get_context(avctx);
     VTContext *vtctx = avctx->internal->hwaccel_priv_data;
 
+    /* Local patch (Nanogram): the flag used to be cleared before the restart. A restart
+     * that failed (app in the background, session limit, memory pressure) left the flag
+     * false and the session NULL, so every later frame returned AVERROR_INVALIDDATA for
+     * good. The flag now stays set until a restart succeeds, so the next frame tries
+     * again. After a few failures it returns AVERROR(ENOSYS) without trying (a dead
+     * hardware path, not a transient error), so a caller can switch to software and
+     * a backgrounded decoder does not retry per packet. */
     if (vtctx->reconfig_needed == true) {
-        vtctx->reconfig_needed = false;
+        if (vtctx->reconfig_failures >= 3)
+            return AVERROR(ENOSYS);
         av_log(avctx, AV_LOG_VERBOSE, "VideoToolbox decoder needs reconfig, restarting..\n");
         videotoolbox_stop(avctx);
         if (videotoolbox_start(avctx) != 0) {
+            vtctx->reconfig_failures++;
             return AVERROR_EXTERNAL;
         }
+        vtctx->reconfig_needed = false;
+        vtctx->reconfig_failures = 0;
     }
 
     if (!videotoolbox->session || !vtctx->bitstream || !vtctx->bitstream_size)

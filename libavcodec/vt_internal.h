@@ -45,6 +45,8 @@ typedef struct VTContext {
     // Current H264 parameters (used to trigger decoder restart on SPS changes).
     uint8_t                     sps[3];
     bool                        reconfig_needed;
+    // Local patch (Nanogram): failed session restarts since the last successful one.
+    int                         reconfig_failures;
 
     void *logctx;
 } VTContext;
