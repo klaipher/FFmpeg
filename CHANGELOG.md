@@ -3,6 +3,12 @@
 Newest first. The changes of this fork (klaipher/FFmpeg, branch `nanogram`) on top of the official FFmpeg releases; how the
 fork differs from upstream right now is in `NANOGRAM-CHANGES.md`. Upstream's own release log is `Changelog`.
 
+## release/9.1 up to 91216b5b77 (merge, 2026-12-26)
+
+Merged upstream's stable branch release/9.1 (63 commits after n9.1, no conflicts): VVC and HEVC reference and scaling-window
+checks, sample-rate checks in the audio decoders, CAF and IAMF demuxer fixes, `av_bsf` EOF handling, HTTP end of file for
+streams of unknown length. `FF_VERSION` stays 9.1 (no 9.1.1 tag yet). Our hevc flush backport is now upstream's own commit.
+
 ## videotoolbox: a failed session restart no longer leaves the decoder dead (57f10b1, 2026-12-19)
 
 `ff_videotoolbox_common_end_frame` no longer clears `reconfig_needed` before the session restart succeeds, so a failed restart

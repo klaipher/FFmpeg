@@ -15,7 +15,8 @@ Check both demuxer configurations and empty, partial, full, oversized and failed
 
 Base: the official tag n9.1 (74e4393595). The series was built fresh on the tag, not rebased: the earlier 9.0.2 series
 (up to e9e26f0833) is merged in with the `ours` strategy, so its commits stay reachable and the branch moves forward without
-a force push, but its tree contributes nothing. The tree of `nanogram` is exactly n9.1 plus the commits below.
+a force push, but its tree contributes nothing. The tree of `nanogram` is n9.1, the stable branch release/9.1 up to
+91216b5b77 (merged 2026-12-26) and the commits below.
 
 ### Carried from the 9.0.2 series
 
@@ -37,7 +38,8 @@ a force push, but its tree contributes nothing. The tree of `nanogram` is exactl
 
 ### Backports not in n9.1
 
-- **avcodec/hevc: drop the pending output frames when flushing** (`libavcodec/hevc/hevcdec.c`). From release/9.1 2df6dab386
+- **avcodec/hevc: drop the pending output frames when flushing** (`libavcodec/hevc/hevcdec.c`; no difference left since the
+  merge of release/9.1). From release/9.1 2df6dab386
   (master c707d0ca31), after the n9.1 tag. At the end of a stream all remaining frames move to the output FIFO at once; a
   flush (a seek) before the caller had read them all still returned them afterwards.
 - **avcodec/hevc: initialize inverse quantization tables through QP 75** (`libavcodec/hevc/cabac.c`). From release/9.0
