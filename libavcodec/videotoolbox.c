@@ -620,6 +620,13 @@ static int videotoolbox_buffer_create(AVCodecContext *avctx, AVFrame *frame)
 
     cached_frames = (AVHWFramesContext*)vtctx->cached_hw_frames_ctx->data;
 
+    /* Local patch (Nanogram): a format VideoToolbox chose itself (a compressed
+     * surface) has no FFmpeg pixel format; the frames context keeps the one it
+     * was made with. */
+    if (sw_format == AV_PIX_FMT_NONE &&
+        (avctx->hwaccel_flags & AV_HWACCEL_FLAG_VIDEOTOOLBOX_NATIVE_FORMAT))
+        sw_format = cached_frames->sw_format;
+
     if (cached_frames->sw_format != sw_format ||
         cached_frames->width != width ||
         cached_frames->height != height) {
@@ -798,6 +805,7 @@ static OSStatus videotoolbox_session_decode_frame(AVCodecContext *avctx)
     AVVideotoolboxContext *videotoolbox = videotoolbox_get_context(avctx);
     VTContext *vtctx = avctx->internal->hwaccel_priv_data;
     CVPixelBufferRef previous_frame;
+    VTDecodeFrameFlags decode_flags = 0;
 
     sample_buf = videotoolbox_sample_buffer_create(videotoolbox->cm_fmt_desc,
                                                    vtctx->bitstream,
@@ -806,13 +814,17 @@ static OSStatus videotoolbox_session_decode_frame(AVCodecContext *avctx)
     if (!sample_buf)
         return -1;
 
+    /* Local patch (Nanogram): the caller's low-power hint, read per frame. */
+    if (avctx->hwaccel_flags & AV_HWACCEL_FLAG_VIDEOTOOLBOX_1X_REALTIME)
+        decode_flags |= kVTDecodeFrame_1xRealTimePlayback;
+
     previous_frame = vtctx->frame;
     status = VTDecompressionSessionDecodeFrame(videotoolbox->session,
                                                sample_buf,
-                                               0,       // decodeFlags
+                                               decode_flags,
                                                NULL,    // sourceFrameRefCon
                                                0);      // infoFlagsOut
-    /* Local patch (Nanogram): with no decode flags the output callback runs
+    /* Local patch (Nanogram): without asynchronous decompression the output callback runs
      * before DecodeFrame returns (VTDecompressionSession.h), so the wait is an
      * extra IPC round trip. Wait only if no new frame has arrived. */
     if (status == noErr && vtctx->frame == previous_frame)
@@ -842,6 +854,16 @@ static CMVideoFormatDescriptionRef videotoolbox_format_desc_create(CMVideoCodecT
         return NULL;
 
     return cm_fmt_desc;
+}
+
+/* Local patch (Nanogram): whether the session asks for no pixel format
+ * (AV_HWACCEL_FLAG_VIDEOTOOLBOX_NATIVE_FORMAT): only for plain 8-bit 4:2:0
+ * requests. 10-bit stays on the fixed format: its packed surfaces did not read
+ * back identical in chroma on macOS 27. */
+static bool videotoolbox_uses_native_format(AVCodecContext *avctx, OSType pix_fmt)
+{
+    return (avctx->hwaccel_flags & AV_HWACCEL_FLAG_VIDEOTOOLBOX_NATIVE_FORMAT) &&
+           av_map_videotoolbox_format_to_pixfmt(pix_fmt) == AV_PIX_FMT_NV12;
 }
 
 static CFDictionaryRef videotoolbox_buffer_attributes_create(int width,
@@ -1050,9 +1072,27 @@ static int videotoolbox_start(AVCodecContext *avctx)
         return -1;
     }
 
-    buf_attr = videotoolbox_buffer_attributes_create(avctx->width,
-                                                     avctx->height,
-                                                     videotoolbox->cv_pix_fmt_type);
+    if (videotoolbox_uses_native_format(avctx, videotoolbox->cv_pix_fmt_type)) {
+        /* Local patch (Nanogram): no format, Core Animation compatible. */
+        buf_attr = videotoolbox_buffer_attributes_create(avctx->width, avctx->height, 0);
+        if (buf_attr) {
+            CFMutableDictionaryRef native = (CFMutableDictionaryRef)buf_attr;
+            /* With the OpenGL(ES) key and no format VideoToolbox answers
+             * with BGRA (seen on macOS 27), so it goes. */
+#if TARGET_OS_IPHONE
+            CFDictionaryRemoveValue(native, kCVPixelBufferOpenGLESCompatibilityKey);
+#else
+            CFDictionaryRemoveValue(native, kCVPixelBufferIOSurfaceOpenGLTextureCompatibilityKey);
+#endif
+            CFDictionarySetValue(native,
+                                 kCVPixelBufferIOSurfaceCoreAnimationCompatibilityKey,
+                                 kCFBooleanTrue);
+        }
+    } else {
+        buf_attr = videotoolbox_buffer_attributes_create(avctx->width,
+                                                         avctx->height,
+                                                         videotoolbox->cv_pix_fmt_type);
+    }
 
     decoder_cb.decompressionOutputCallback = videotoolbox_decoder_callback;
     decoder_cb.decompressionOutputRefCon   = avctx->internal->hwaccel_priv_data;

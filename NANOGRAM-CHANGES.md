@@ -3,6 +3,25 @@
 Newest first. This fork (klaipher/FFmpeg) is the official FFmpeg release plus the changes listed here; the one source for
 Nanogram iOS, macOS and Android. The dated history of the series is in `CHANGELOG.md` (upstream's own log is `Changelog`).
 
+## VideoToolbox: low-power hint and decoder-chosen surface format (2026-12-28)
+
+`libavcodec/avcodec.h`, `options_table.h`, `videotoolbox.c`. Two opt-in `AVCodecContext.hwaccel_flags` bits (the field is
+already copied to frame threads); callers that set nothing behave as before.
+
+- `AV_HWACCEL_FLAG_VIDEOTOOLBOX_1X_REALTIME` (1 << 16, option value `videotoolbox_1x_realtime`): read on every frame;
+  adds `kVTDecodeFrame_1xRealTimePlayback` ("a low-power mode that can not decode faster than 1x realtime"). The caller
+  sets it only for steady playback at about 1x. WebKit sets the same flag under the same kind of rule
+  (`VideoMediaSampleRenderer.mm`).
+- `AV_HWACCEL_FLAG_VIDEOTOOLBOX_NATIVE_FORMAT` (1 << 17, `videotoolbox_native_format`): read at session creation and
+  only when the requested format is 8-bit 4:2:0. The session asks for no pixel format, with
+  `kCVPixelBufferIOSurfaceCoreAnimationCompatibilityKey`; the OpenGL(ES) compatibility key is left out, because with it
+  and no format VideoToolbox returns BGRA. A surface format FFmpeg has no name for (compressed, `&8v0`) keeps the frames
+  context's `sw_format`, so such frames cannot be read with the CPU or `av_hwframe_transfer_data`: only for frames that go
+  to a display layer. 10-bit is excluded: its packed surfaces did not read back identical in chroma.
+
+Checked on macOS 27.3 (M4) with H.264, HEVC and VP9 clips: the same pixels with each flag, set, clear and toggled per
+packet. Power was not measured.
+
 ## Apple audio and data demuxer checks (afc0bbba8c)
 
 Use the SDK E-AC-3 identifier when the macOS deployment macro is absent. Use unsigned

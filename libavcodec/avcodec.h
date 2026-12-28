@@ -2051,6 +2051,24 @@ typedef struct AVHWAccel {
 #define AV_HWACCEL_FLAG_UNSAFE_OUTPUT (1 << 3)
 
 /**
+ * Local patch (Nanogram). VideoToolbox only: decode the following frames with
+ * kVTDecodeFrame_1xRealTimePlayback, which lets the decoder use a low-power mode
+ * that cannot decode faster than real time. Read for every frame, so a player
+ * can set it for steady playback at 1x and clear it for start, seek, refill
+ * after a stall, faster playback and thumbnails. Off by default.
+ */
+#define AV_HWACCEL_FLAG_VIDEOTOOLBOX_1X_REALTIME (1 << 16)
+
+/**
+ * Local patch (Nanogram). VideoToolbox only, 8-bit 4:2:0: request no
+ * pixel format and only Core Animation compatible buffers, so VideoToolbox
+ * picks the surface format (which may be a compressed one). For frames that go
+ * to a display layer and whose pixels nothing reads. Read when the session is
+ * created. Off by default.
+ */
+#define AV_HWACCEL_FLAG_VIDEOTOOLBOX_NATIVE_FORMAT (1 << 17)
+
+/**
  * @}
  */
 

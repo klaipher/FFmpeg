@@ -3,6 +3,13 @@
 Newest first. The changes of this fork (klaipher/FFmpeg, branch `nanogram`) on top of the official FFmpeg releases; how the
 fork differs from upstream right now is in `NANOGRAM-CHANGES.md`. Upstream's own release log is `Changelog`.
 
+## videotoolbox: low-power decode hint and decoder-chosen surface format, both opt-in (2026-12-28)
+
+Two new `hwaccel_flags` bits, both off by default. `AV_HWACCEL_FLAG_VIDEOTOOLBOX_1X_REALTIME` passes
+`kVTDecodeFrame_1xRealTimePlayback` for the frames decoded while it is set.
+`AV_HWACCEL_FLAG_VIDEOTOOLBOX_NATIVE_FORMAT` (8-bit 4:2:0 only) creates the session without a pixel format, with the Core
+Animation compatibility key and without the OpenGL(ES) key. Detail in `NANOGRAM-CHANGES.md`.
+
 ## release/9.1 up to 91216b5b77 (merge, 2026-12-26)
 
 Merged upstream's stable branch release/9.1 (63 commits after n9.1, no conflicts): VVC and HEVC reference and scaling-window
