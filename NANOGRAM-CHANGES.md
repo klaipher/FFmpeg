@@ -3,6 +3,19 @@
 Newest first. This fork (klaipher/FFmpeg) is the official FFmpeg release plus the changes listed here; the one source for
 Nanogram iOS, macOS and Android. The dated history of the series is in `CHANGELOG.md` (upstream's own log is `Changelog`).
 
+## Build diagnostics (2026-12-31, c9d75fd)
+
+`configure` uses Clang's `-Wframe-larger-than=122880` for the existing 120 KiB threshold because Apple Clang 21
+reported GCC's `-Wstack-usage` as unknown during the build. GCC keeps its stack-usage check.
+`libavcodec/h263dec.c` emits the `frame_end` label only with the WMV2 decoder because the decoder owns the only jump.
+`libavformat/Makefile` includes `os_support.o` with `CONFIG_NETWORK`, matching the network guard around the whole
+implementation. This avoids an empty object in the archive and retains the platform socket helpers in network builds.
+
+All three changes can go upstream. On sync, check the warning options selected for Clang and GCC, check for clean
+builds with WMV2 and networking disabled, and check that networking builds include `os_support.o`. With WMV2 enabled,
+FFmpeg's `fate-vsynth1-wmv2` covers the decoder and encoder path.
+[Clang diagnostic reference](https://releases.llvm.org/21.1.0/tools/clang/docs/DiagnosticsReference.html#wframe-larger-than)
+
 ## VideoToolbox: low-power hint and decoder-chosen surface format (2026-12-28)
 
 `libavcodec/avcodec.h`, `options_table.h`, `videotoolbox.c`. Two opt-in `AVCodecContext.hwaccel_flags` bits (the field is

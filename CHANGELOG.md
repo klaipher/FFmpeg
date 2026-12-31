@@ -3,6 +3,10 @@
 Newest first. The changes of this fork (klaipher/FFmpeg, branch `nanogram`) on top of the official FFmpeg releases; how the
 fork differs from upstream right now is in `NANOGRAM-CHANGES.md`. Upstream's own release log is `Changelog`.
 
+## Build diagnostics (2026-12-31, c9d75fd)
+
+Corrected stack-size, WMV2 and network-disabled build diagnostics.
+
 ## videotoolbox: low-power decode hint and decoder-chosen surface format, both opt-in (2026-12-28)
 
 Two new `hwaccel_flags` bits, both off by default. `AV_HWACCEL_FLAG_VIDEOTOOLBOX_1X_REALTIME` passes
