@@ -3,6 +3,10 @@
 Newest first. The changes of this fork (klaipher/FFmpeg, branch `nanogram`) on top of the official FFmpeg releases; how the
 fork differs from upstream right now is in `NANOGRAM-CHANGES.md`. Upstream's own release log is `Changelog`.
 
+## Audio parser configurations (2026-12-31, fe713e7)
+
+A build with only one of the AAC and AC-3 parsers skips bit-rate updates for a frame it cannot parse.
+
 ## Build diagnostics (2026-12-31, c9d75fd)
 
 Corrected stack-size, WMV2 and network-disabled build diagnostics.

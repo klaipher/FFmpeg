@@ -3,6 +3,10 @@
 Newest first. This fork (klaipher/FFmpeg) is the official FFmpeg release plus the changes listed here; the one source for
 Nanogram iOS, macOS and Android. The dated history of the series is in `CHANGELOG.md` (upstream's own log is `Changelog`).
 
+## AAC and AC-3 parser selection
+
+In libavcodec/aac_ac3_parser.c, a frame for a disabled parser returns the consumed byte count before updating the running average or frame count. This prevents a read of an uninitialized bit rate. The change is suitable for upstream. Check AAC-only, AC-3-only and combined builds on sync.
+
 ## Build diagnostics (2026-12-31, c9d75fd)
 
 `configure` uses Clang's `-Wframe-larger-than=122880` for the existing 120 KiB threshold because Apple Clang 21
