@@ -27,7 +27,6 @@ OBJS = allformats.o         \
        mux_utils.o          \
        nal.o                \
        options.o            \
-       os_support.o         \
        packet_list.o        \
        protocols.o          \
        riff.o               \
@@ -48,7 +47,7 @@ OBJS-$(CONFIG_ISO_MEDIA)                 += isom.o
 OBJS-$(CONFIG_ISO_WRITER)                += avc.o hevc.o vvc.o
 OBJS-$(CONFIG_IAMFDEC)                   += iamf_reader.o iamf_parse.o iamf.o
 OBJS-$(CONFIG_IAMFENC)                   += iamf_writer.o iamf.o
-OBJS-$(CONFIG_NETWORK)                   += network.o
+OBJS-$(CONFIG_NETWORK)                   += network.o os_support.o
 OBJS-$(CONFIG_RIFFDEC)                   += riffdec.o
 OBJS-$(CONFIG_RIFFENC)                   += riffenc.o
 OBJS-$(CONFIG_RTPDEC)                    += rdt.o                       \
