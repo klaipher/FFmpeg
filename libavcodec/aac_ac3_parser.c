@@ -143,6 +143,8 @@ get_next:
             if (hdr.bitstream_mode == 0x7 && hdr.channels > 1)
                 avctx->audio_service_type = AV_AUDIO_SERVICE_TYPE_KARAOKE;
             bit_rate = hdr.bit_rate;
+#else
+            return i;
 #endif
         } else {
 #if CONFIG_AAC_PARSER
@@ -157,6 +159,8 @@ get_next:
             /* ADTS does not support USAC */
             s1->key_frame = 1;
             bit_rate = hdr.bit_rate;
+#else
+            return i;
 #endif
         }
 
